@@ -12,6 +12,8 @@ urlpatterns = [
     path('<int:machine_id>/job/', views.machine_job, name='machine_job'),
     path('status', views.machine_status, name='status'),
     path('setStatusMachine/', views.setStatusMachine, name='setStatusMachine'),
+
+    path('api/machine/<int:machine_id>/', views.MachineDetailApiView.as_view(), name='api-machine-detail'),
     
     path('api/machine/', views.MachineListApiView.as_view(), name='api'),
     path('api/machine/<int:machine_id>/operation_time/', views.MachineOperationTimeApiView.as_view(), name='api'),

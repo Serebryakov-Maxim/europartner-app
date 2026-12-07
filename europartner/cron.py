@@ -5,11 +5,15 @@ from tpa.models import Cycle
 from django.utils import timezone
 from django.conf import settings
 from europartner.bot_MAX import bot_ERP
+from main.models import RuntimeSettings
 import subprocess
 
 def checking_controllers():
 
-    if settings.CRON_IS_ENABLE != None and settings.CRON_IS_ENABLE == False:
+    config = RuntimeSettings.objects.filter(pk=1).first()
+    tpa_control = config.tpa_control if config else False
+
+    if tpa_control != None and tpa_control == False:
         print("Проверку пропускаем")
         return
     

@@ -162,7 +162,25 @@ class MachineListApiView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    
+
+class MachineDetailApiView(APIView):
+
+    def get_object(self, machine_id):
+        try:
+            return Machine.objects.get(id=machine_id)
+        except Machine.DoesNotExist:
+            return None
+
+    def get(self, request, machine_id, *args, **kwargs):
+        machine = self.get_object(machine_id)
+        if machine is None:
+            return Response(
+                {'error': 'Станок не найден'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        serializer = MachineSerializer(machine)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+        
 class JobListApiView(APIView):
     
     def get_object(self, id):
