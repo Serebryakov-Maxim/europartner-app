@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Machine, Job, Cycle, Event, MachineStatus
+from .models import Machine, Job, Cycle, Event, MachineStatus, Employee
 
 class MachineSerializer(serializers.ModelSerializer):
     class Meta:
@@ -25,3 +25,8 @@ class MaсhineStatusSerializer(serializers.ModelSerializer):
     class Meta:
         model = MachineStatus
         fields = ['id','name','parent','uuid_1C', 'group']
+
+class EmployeeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Employee
+        fields = ['name', 'uuid_1C', 'pincode']

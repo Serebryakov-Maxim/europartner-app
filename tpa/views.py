@@ -7,8 +7,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
-from .models import Machine, Cycle, Job, Event, MachineStatus
-from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer
+from .models import Machine, Cycle, Job, Event, MachineStatus, Employee
+from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer, EmployeeSerializer
 import json
 from datetime import datetime, timedelta
 from django.http import JsonResponse
@@ -607,7 +607,7 @@ def machine_status(request):
     return render(request, 'tpa/status.html', {'roots': roots})        
 
 class MachineStatusListApiView(APIView):
-
+    
     def get_object(self, id):
         '''Метод возвращает станок по id'''
         try:
@@ -643,4 +643,38 @@ class MachineStatusListApiView(APIView):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class EmployeeListApiView(APIView):
+
+    def get_object(self, uuid_1C):
+            '''Метод возвращает сотрудника по id'''
+            try:
+                return Employee.objects.get(uuid_1C=uuid_1C)
+            except Employee.DoesNotExist:
+                return None
+    
+    def get(self, request, *args, **kwargs):
+        employees = Employee.objects.all()
+        serializer = EmployeeSerializer(employees, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request, *args, **kwargs):
+        '''Создание/обновление сотрудников'''
+        data = {
+            'uuid_1C': request.data.get('uuid_1C'), 
+            'name': request.data.get('name'),
+            'pincode': request.data.get('pincode')
+            }
+            
+        empl_instance = self.get_object(data['uuid_1C'])
+        if not empl_instance:
+            serializer = EmployeeSerializer(data=data)
+        else:
+            serializer = EmployeeSerializer(instance = empl_instance, data=data, partial = True)
+          
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+    
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

@@ -109,4 +109,16 @@ class Cycle(models.Model):
 
     def __str__(self):
         return str(self.machine) + ', ' + str(self.date) + ', ' + str(self.time_ms) + ' мс'
- 
+
+class Employee(models.Model):
+    name = models.CharField('Имя', max_length=255)
+    uuid_1C = models.CharField('Идентификатор в 1С', max_length=36, blank=True)
+    pincode = models.IntegerField('Пинкод', blank=True)
+
+    class Meta:
+        verbose_name = 'Сотрудник'
+        verbose_name_plural = 'Сотрудники'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
