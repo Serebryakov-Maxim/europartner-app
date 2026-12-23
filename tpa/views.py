@@ -264,6 +264,54 @@ class JobListApiView(APIView):
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+
+class JobSocketFactApiView(APIView):
+
+    def get_object(self, uuid_1C):
+        try:
+            return Job.objects.get(uuid_1C=uuid_1C)
+        except Job.DoesNotExist:
+            return None
+
+    def post(self, request, job_uuid, *args, **kwargs):
+        job_instance = self.get_object(job_uuid)
+        if not job_instance:
+            return Response({'error': 'Job not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        socket_fact = request.data.get('socket_fact')
+        if socket_fact is None:
+            return Response({'error': 'socket_fact is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            socket_fact = int(socket_fact)
+        except (TypeError, ValueError):
+            return Response({'error': 'socket_fact must be integer'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if socket_fact < 0:
+            return Response({'error': 'socket_fact must be >= 0'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if socket_fact > job_instance.socket_plan:
+            return Response(
+                {'error': 'socket_fact must be <= socket_plan', 'socket_plan': job_instance.socket_plan},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        job_instance.socket_fact = socket_fact
+        job_instance.save(update_fields=['socket_fact'])
+
+        # Передать изменение в 1С ERP
+        data = {
+            'uuid_1C': job_instance.uuid_1C,
+            'socket_fact': socket_fact,
+        }
+        data_json = json.dumps(data)
+        srv_tmpl = Template('http://$srv/$datebase/hs/django/TPA_jobs/')
+        res = erp.send_request(srv_tmpl, data_json)
+        print(res)
+
+        serializer = JobSerializer(job_instance)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
 class CycleApiView(APIView):
     # 1. Get cycles  
     def get(self, request, *args, **kwargs):

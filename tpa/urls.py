@@ -22,6 +22,7 @@ urlpatterns = [
 
     # --- API: работы / циклы ---
     path('api/job/', views.JobListApiView.as_view(), name='api-job-list'),
+    path('api/job/<str:job_uuid>/socket_fact/', views.JobSocketFactApiView.as_view(), name='api-job-socket-fact'),
     path('api/cycle/', views.CycleApiView.as_view(), name='api-cycle'),
     path('api/cycle/list/', views.CycleApiView.as_view(), name='api-cycle-list'),
     path('api/quantity_by_job/', views.QuantProdApiView.as_view(), name='api-quantity-by-job'),
