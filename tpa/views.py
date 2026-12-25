@@ -204,6 +204,16 @@ class JobListApiView(APIView):
         except Machine.DoesNotExist:
             return None
         
+    @staticmethod
+    def normalize_datetime(value):
+        """1С присылает «пустую» дату как 0001-01-01 (выходит за минимум при приведении к UTC)."""
+        if value is None:
+            return None
+        value = str(value).strip()
+        if not value or value.startswith('0001-01-01'):
+            return None
+        return value
+        
     # 1. List all
     def get(self, request, *args, **kwargs):
         '''Получить список заданий'''
@@ -235,7 +245,7 @@ class JobListApiView(APIView):
         '''Создание/обновление заданий'''
         data = {
             'uuid_1C':request.data.get('uuid_1C'), 
-            'date': request.data.get('date'),
+            'date': self.normalize_datetime(request.data.get('date')),
             'number': request.data.get('number'),
             'name': request.data.get('name'),
             'status': request.data.get('status'),
@@ -244,7 +254,7 @@ class JobListApiView(APIView):
             'time_plan_ms': request.data.get('time_plan_ms'),
             'socket_plan': request.data.get('socket_plan'),
             'socket_fact': request.data.get('socket_fact'),
-            'date_last_weighing': request.data.get('date_last_weighing'),
+            'date_last_weighing': self.normalize_datetime(request.data.get('date_last_weighing')),
             'data_json': request.data.get('data_json'),
             'machine': request.data.get('machine')
         }
