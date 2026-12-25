@@ -9,7 +9,7 @@ class MachineSerializer(serializers.ModelSerializer):
 class JobSerializer(serializers.ModelSerializer):
     class Meta:
         model = Job
-        fields = ['id','uuid_1C','date','number','name','status','count_plan','time_plan_ms','socket_plan','socket_fact','data_json', 'machine']
+        fields = ['id','uuid_1C','date','number','name','status','count_plan','count_fact','time_plan_ms','socket_plan','socket_fact','date_last_weighing','data_json', 'machine']
 
 class CycleSerializer(serializers.ModelSerializer):
     class Meta:

@@ -237,9 +237,11 @@ class JobListApiView(APIView):
             'name': request.data.get('name'),
             'status': request.data.get('status'),
             'count_plan': request.data.get('count_plan'),
+            'count_fact': request.data.get('count_fact'),
             'time_plan_ms': request.data.get('time_plan_ms'),
             'socket_plan': request.data.get('socket_plan'),
             'socket_fact': request.data.get('socket_fact'),
+            'date_last_weighing': request.data.get('date_last_weighing'),
             'data_json': request.data.get('data_json'),
             'machine': request.data.get('machine')
         }

@@ -6,7 +6,7 @@
 - Default DB in `europartner/settings.py` is SQLite (`db.sqlite3`); `settings.py` ends with `from .settings_local import *` (gitignored). Real hosts/credentials/feature flags live there.
 
 ## Commands (run from repo root)
-- Install deps: `pip install -r requirements.txt` (use the project’s Python env; local `venv/` may exist but is machine-specific).
+- Install deps: `pip install -r requirements.txt` (use the project’s Python env; local `venv/` may exist but is machine-specific). On this machine system `python` lacks deps (`paho`), so run `manage.py` with `.\venv\Scripts\python.exe`.
 - Run dev server: `python manage.py runserver`
 - Migrations: `python manage.py makemigrations` then `python manage.py migrate`
 - Tests (Django test runner; current `tests.py` files are mostly placeholders): `python manage.py test`
