@@ -210,6 +210,7 @@ class JobListApiView(APIView):
         active = request.GET.get("active")
         machine_id = request.GET.get("machine_id")
         id = request.GET.get("id")
+        uuid_1C = request.GET.get("uuid_1C")
 
         filter = {}
         if active != None:
@@ -218,6 +219,8 @@ class JobListApiView(APIView):
             filter['machine__id'] = machine_id
         if id != None:
             filter['id'] = id
+        if uuid_1C != None:
+            filter['uuid_1C'] = uuid_1C
 
         if len(filter):
             jobs = Job.objects.filter(**filter)
