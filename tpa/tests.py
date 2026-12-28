@@ -110,3 +110,58 @@ class InjectionApiTests(TestCase):
         self.assertEqual(response.data['count'], 1)
         self.assertEqual(response.data['result'][0]['tpaid'], 7)
         self.assertEqual(response.data['result'][0]['units']['Ms'], 'Nm')
+
+class InjectionParamApiTests(TestCase):
+    def setUp(self):
+        self.machine = Machine.objects.create(id=7, name='ТПА-7')
+        self.client = APIClient()
+        self.payload1 = {
+            'tpaid': 7,
+            'server_ts': '2026-12-28T15:21:19+03:00',
+            'machine_ts': '2026-12-28T14:56:16',
+            'params': {'ZDx': 1.86, 'APVs': 546.0},
+            'units': {'ZDx': 's', 'APVs': 'bar'},
+        }
+        self.payload2 = {
+            'tpaid': 7,
+            'server_ts': '2026-12-28T15:25:19+03:00',
+            'machine_ts': '2026-12-28T15:00:16',
+            'params': {'ZDx': 2.10, 'APVs': 550.5},
+            'units': {'ZDx': 's', 'APVs': 'bar'},
+        }
+        self.client.post('/tpa/api/injection/', [self.payload1, self.payload2], format='json')
+
+    def test_params_rows_and_filters(self):
+        response = self.client.get('/tpa/api/injection/params/?tpaid=7&code=APVs,FZx')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual([el['code'] for el in response.data], ['APVs', 'APVs'])
+        self.assertAlmostEqual(response.data[0]['value'], 550.5)
+        self.assertEqual(response.data[0]['unit'], 'bar')
+        self.assertEqual(response.data[0]['tpaid'], 7)
+        self.assertEqual(response.data[0]['server_ts'], '2026-12-28T15:25:19+03:00')
+
+        response = self.client.get('/tpa/api/injection/params/?code=ZDx&code=APVs&date_start=2026-12-28T15:22:00%2B03:00')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual(set(el['code'] for el in response.data), {'ZDx', 'APVs'})
+
+    def test_params_last_mode(self):
+        response = self.client.get('/tpa/api/injection/params/?tpaid=7&last=true')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual(set(el['code'] for el in response.data), {'ZDx', 'APVs'})
+        values = {el['code']: el['value'] for el in response.data}
+        self.assertAlmostEqual(values['ZDx'], 2.10)
+        self.assertAlmostEqual(values['APVs'], 550.5)
+
+    def test_params_pagination_and_bad_tpaid(self):
+        response = self.client.get('/tpa/api/injection/params/?tpaid=7&page=1')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 4)
+        self.assertEqual(len(response.data['result']), 4)
+        self.assertEqual(response.data['current_page'], 1)
+
+        response = self.client.get('/tpa/api/injection/params/?tpaid=abc')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('error', response.data)

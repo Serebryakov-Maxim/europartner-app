@@ -1,15 +1,15 @@
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render, redirect
 from django.db import transaction
-from django.db.models import Avg, Sum
+from django.db.models import Avg, Max, Q, Sum
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
-from .models import Machine, Cycle, Job, Event, MachineStatus, Employee, Injection
-from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer, EmployeeSerializer, InjectionSerializer
+from .models import Machine, Cycle, Job, Event, MachineStatus, Employee, Injection, InjectionParam
+from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer, EmployeeSerializer, InjectionSerializer, InjectionParamValueSerializer
 import builtins
 import json
 from datetime import datetime, timedelta
@@ -801,3 +801,53 @@ class InjectionApiView(APIView):
 
         response_data = results if is_batch else results[0]
         return Response(response_data, status=status.HTTP_201_CREATED if created_count else status.HTTP_200_OK)
+
+class InjectionParamApiView(APIView):
+    '''Получение значений параметров впрысков'''
+    def get(self, request, *args, **kwargs):
+        '''Получить ряд точек параметров по фильтрам'''
+        tpaid = request.GET.get('tpaid')
+        codes = request.GET.getlist('code')
+        date_start = request.GET.get('date_start')
+        date_end = request.GET.get('date_end')
+        last = request.GET.get('last', '').lower() in ('1', 'true', 'yes')
+        page = request.GET.get('page')
+
+        params = InjectionParam.objects.select_related('injection__machine').order_by('-injection__server_ts', 'code')
+        if tpaid is not None:
+            try:
+                params = params.filter(injection__machine_id=int(tpaid))
+            except ValueError:
+                return Response({'error': 'tpaid must be integer'}, status=status.HTTP_400_BAD_REQUEST)
+
+        code_list = []
+        for item in codes:
+            code_list.extend([el.strip() for el in item.split(',') if el.strip()])
+        if code_list:
+            params = params.filter(code__in=code_list)
+        if date_start is not None:
+            params = params.filter(injection__server_ts__gte=date_start)
+        if date_end is not None:
+            params = params.filter(injection__server_ts__lte=date_end)
+
+        if last:
+            # SQLite не поддерживает DISTINCT ON: находим последнюю метку по (станок, код)
+            last_pairs = builtins.list(
+                params.select_related(None).order_by()
+                      .values('injection__machine_id', 'code')
+                      .annotate(last_ts=Max('injection__server_ts'))
+                      .values_list('injection__machine_id', 'code', 'last_ts')
+            )
+            query = Q()
+            for machine_id, code, last_ts in last_pairs:
+                query |= Q(injection__machine_id=machine_id, code=code, injection__server_ts=last_ts)
+            params = params.filter(query) if last_pairs else params.none()
+
+        if page is not None:
+            paginator = StandartResultSetPagination()
+            result_page = paginator.paginate_queryset(params, request)
+            serializer = InjectionParamValueSerializer(result_page, many=True)
+            return paginator.get_paginated_response(serializer.data)
+
+        serializer = InjectionParamValueSerializer(params[:100], many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)

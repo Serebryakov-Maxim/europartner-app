@@ -43,6 +43,17 @@ class InjectionParamSerializer(serializers.ModelSerializer):
         model = InjectionParam
         fields = ['code', 'value', 'unit']
 
+class InjectionParamValueSerializer(serializers.ModelSerializer):
+    """Строка параметра для выдачи рядом с временными метками впрыска."""
+    injection_id = serializers.IntegerField(source='injection.id', read_only=True)
+    tpaid = serializers.IntegerField(source='injection.machine_id', read_only=True)
+    server_ts = serializers.DateTimeField(source='injection.server_ts', read_only=True)
+    machine_ts = serializers.DateTimeField(source='injection.machine_ts', read_only=True)
+
+    class Meta:
+        model = InjectionParam
+        fields = ['injection_id', 'tpaid', 'server_ts', 'machine_ts', 'code', 'value', 'unit']
+
 class InjectionSerializer(serializers.ModelSerializer):
     """Принимает JSON протокола впрыска и разворачивает params/units в строки InjectionParam."""
     tpaid = serializers.IntegerField(write_only=True, min_value=1)
