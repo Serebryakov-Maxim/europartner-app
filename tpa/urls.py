@@ -37,4 +37,7 @@ urlpatterns = [
 
     # --- API: сотрудники ---
     path('api/employee/', views.EmployeeListApiView.as_view(), name='api-employee-list'),
+
+    # --- API: впрыски ---
+    path('api/injection/', views.InjectionApiView.as_view(), name='api-injection'),
 ]

@@ -1,5 +1,6 @@
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render, redirect
+from django.db import transaction
 from django.db.models import Avg, Sum
 from django.urls import reverse
 from rest_framework import status
@@ -7,8 +8,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
-from .models import Machine, Cycle, Job, Event, MachineStatus, Employee
-from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer, EmployeeSerializer
+from .models import Machine, Cycle, Job, Event, MachineStatus, Employee, Injection
+from .serializers import MachineSerializer, JobSerializer, CycleSerializer, EventSerializer, MaсhineStatusSerializer, EmployeeSerializer, InjectionSerializer
+import builtins
 import json
 from datetime import datetime, timedelta
 from django.http import JsonResponse
@@ -741,3 +743,61 @@ class EmployeeListApiView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
     
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class InjectionApiView(APIView):
+    '''Приём и просмотр данных впрысков ТПА'''
+    def get(self, request, *args, **kwargs):
+        '''Получить список впрысков'''
+        tpaid = request.GET.get('tpaid')
+        date_start = request.GET.get('date_start')
+        date_end = request.GET.get('date_end')
+        page = request.GET.get('page')
+
+        injections = Injection.objects.select_related('machine').prefetch_related('param_rows').order_by('-server_ts')
+        if tpaid is not None:
+            try:
+                injections = injections.filter(machine_id=int(tpaid))
+            except ValueError:
+                return Response({'error': 'tpaid must be integer'}, status=status.HTTP_400_BAD_REQUEST)
+        if date_start is not None:
+            injections = injections.filter(server_ts__gte=date_start)
+        if date_end is not None:
+            injections = injections.filter(server_ts__lte=date_end)
+
+        if page is not None:
+            paginator = StandartResultSetPagination()
+            result_page = paginator.paginate_queryset(injections, request)
+            serializer = InjectionSerializer(result_page, many=True)
+            return paginator.get_paginated_response(serializer.data)
+
+        serializer = InjectionSerializer(injections[:10], many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request, *args, **kwargs):
+        '''Создание/обновление впрысков (один объект или массив)'''
+        is_batch = isinstance(request.data, builtins.list)
+        items = request.data if is_batch else [request.data]
+
+        serializers_list = []
+        errors = []
+        for index, item in enumerate(items):
+            serializer = InjectionSerializer(data=item)
+            if serializer.is_valid():
+                serializers_list.append(serializer)
+            else:
+                errors.append({'index': index, 'errors': serializer.errors})
+
+        if errors:
+            return Response(errors if is_batch else errors[0]['errors'], status=status.HTTP_400_BAD_REQUEST)
+
+        created_count = 0
+        results = []
+        with transaction.atomic():
+            for serializer in serializers_list:
+                instance, created = serializer.upsert()
+                if created:
+                    created_count += 1
+                results.append(InjectionSerializer(instance).data)
+
+        response_data = results if is_batch else results[0]
+        return Response(response_data, status=status.HTTP_201_CREATED if created_count else status.HTTP_200_OK)

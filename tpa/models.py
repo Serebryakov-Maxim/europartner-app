@@ -124,3 +124,43 @@ class Employee(models.Model):
 
     def __str__(self):
         return self.name
+
+class Injection(models.Model):
+    """Впрыск - запись протокола впрыска ТПА"""
+    machine = models.ForeignKey(Machine, on_delete=models.CASCADE, related_name='injections')
+    machine_serial = models.CharField('Заводской номер', max_length=100, blank=True)
+    machine_model = models.CharField('Модель ТПА', max_length=100, blank=True)
+    server_ts = models.DateTimeField('Время сервера', db_index=True)
+    machine_ts = models.DateTimeField('Время контроллера', blank=True, null=True)
+    created_at = models.DateTimeField('Дата приёма', auto_now_add=True)
+
+    class Meta:
+        db_table = 'tpa_injections'
+        verbose_name = 'Впрыск'
+        verbose_name_plural = 'Впрыски'
+        ordering = ('-server_ts',)
+        constraints = [
+            models.UniqueConstraint(fields=['machine', 'server_ts'], name='uniq_tpa_injection_machine_server_ts'),
+        ]
+
+    def __str__(self):
+        return str(self.machine) + ', ' + str(self.server_ts)
+
+class InjectionParam(models.Model):
+    """Параметр впрыска - значение переменной Кеба с единицей измерения"""
+    injection = models.ForeignKey(Injection, on_delete=models.CASCADE, related_name='param_rows')
+    code = models.CharField('Код параметра', max_length=32, db_index=True)
+    value = models.FloatField('Значение')
+    unit = models.CharField('Единица измерения', max_length=32, blank=True)
+
+    class Meta:
+        db_table = 'tpa_injection_params'
+        verbose_name = 'Параметр впрыска'
+        verbose_name_plural = 'Параметры впрыска'
+        ordering = ('code',)
+        constraints = [
+            models.UniqueConstraint(fields=['injection', 'code'], name='uniq_tpa_injection_param_code'),
+        ]
+
+    def __str__(self):
+        return self.code + ' = ' + str(self.value) + (' ' + self.unit if self.unit else '')
