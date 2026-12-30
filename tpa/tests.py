@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 from django.utils import timezone
 from rest_framework.test import APIClient
-from .models import Machine, Injection, InjectionParam, Cycle, Job
+from .models import Machine, Injection, InjectionParam, Cycle, Job, Event
 
 class InjectionApiTests(TestCase):
     def setUp(self):
@@ -230,3 +230,60 @@ class CleanupInjectionsCommandTests(TestCase):
         self.assertEqual(Injection.objects.count(), 0)
         self.assertTrue(Job.objects.filter(id=job.id).exists())
         self.assertTrue(Cycle.objects.filter(id=cycle.id).exists())
+
+class CleanupCyclesCommandTests(TestCase):
+    def setUp(self):
+        self.machine = Machine.objects.create(id=7, name='ТПА-7')
+        self.job = Job.objects.create(
+            uuid_1C='job-1', date=timezone.now(), number='1', name='Job',
+            status='Выполняется', count_plan=10, count_fact=1, time_plan_ms=1.0,
+            socket_plan=1, socket_fact=0, data_json='{}', machine=self.machine,
+        )
+        self.now = timezone.now()
+
+    def create_cycle(self, date, counter=1):
+        return Cycle.objects.create(
+            date=date, time_ms=1000, machine=self.machine,
+            job=self.job, count=1, counter=counter,
+        )
+
+    def test_deletes_old_cycles(self):
+        old = self.create_cycle(self.now - timedelta(days=1826), counter=1)
+        fresh = self.create_cycle(self.now - timedelta(days=10), counter=2)
+
+        out = StringIO()
+        call_command('cleanup_cycles', stdout=out)
+
+        self.assertFalse(Cycle.objects.filter(id=old.id).exists())
+        self.assertTrue(Cycle.objects.filter(id=fresh.id).exists())
+        self.assertIn('Удалено объектов', out.getvalue())
+
+    def test_cutoff_boundary_not_deleted(self):
+        fixed_now = self.now
+        boundary = self.create_cycle(fixed_now - timedelta(days=1825), counter=1)
+        older = self.create_cycle(fixed_now - timedelta(days=1825, seconds=1), counter=2)
+        with patch('django.utils.timezone.now', return_value=fixed_now):
+            call_command('cleanup_cycles')
+        self.assertTrue(Cycle.objects.filter(id=boundary.id).exists())
+        self.assertFalse(Cycle.objects.filter(id=older.id).exists())
+
+    def test_dry_run_does_not_delete(self):
+        old = self.create_cycle(self.now - timedelta(days=2000))
+        out = StringIO()
+        call_command('cleanup_cycles', dry_run=True, stdout=out)
+
+        self.assertTrue(Cycle.objects.filter(id=old.id).exists())
+        self.assertIn('dry-run', out.getvalue())
+
+    def test_other_tpa_models_not_touched(self):
+        self.create_cycle(self.now - timedelta(days=2000))
+        event = Event.objects.create(date=self.now - timedelta(days=2000), machine=self.machine, type='test', data='x')
+        injection = Injection.objects.create(machine=self.machine, server_ts=self.now - timedelta(days=10))
+
+        call_command('cleanup_cycles')
+
+        self.assertEqual(Cycle.objects.count(), 0)
+        self.assertTrue(Job.objects.filter(id=self.job.id).exists())
+        self.assertTrue(Machine.objects.filter(id=self.machine.id).exists())
+        self.assertTrue(Event.objects.filter(id=event.id).exists())
+        self.assertTrue(Injection.objects.filter(id=injection.id).exists())
