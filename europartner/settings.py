@@ -80,7 +80,10 @@ TEMPLATES = [
 
 CRONJOBS = [
     ('*/5 * * * *', 'europartner.cron.checking_controllers'),
+    ('0 3 * * *', 'europartner.cron.cleanup_old_injections'),
 ]
+
+INJECTION_RETENTION_DAYS = 183
 
 WSGI_APPLICATION = 'europartner.wsgi.application'
 

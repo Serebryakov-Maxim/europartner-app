@@ -7,6 +7,7 @@ from django.conf import settings
 from europartner.bot_MAX import bot_ERP
 from main.models import RuntimeSettings
 import subprocess
+from django.core.management import call_command
 
 def checking_controllers():
 
@@ -50,3 +51,6 @@ def checking_controllers():
     # запуск скрипта на перезапуск службы
     print("Перезапуск скрипта")
     subprocess.run(['. /home/user/code/restart_raspberry_service/restart_service.sh'], shell=True)
+
+def cleanup_old_injections():
+    call_command('cleanup_injections')

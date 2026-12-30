@@ -1,7 +1,13 @@
+from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
+from django.utils import timezone
 from rest_framework.test import APIClient
-from .models import Machine, Injection, InjectionParam
+from .models import Machine, Injection, InjectionParam, Cycle, Job
 
 class InjectionApiTests(TestCase):
     def setUp(self):
@@ -165,3 +171,62 @@ class InjectionParamApiTests(TestCase):
         response = self.client.get('/tpa/api/injection/params/?tpaid=abc')
         self.assertEqual(response.status_code, 400)
         self.assertIn('error', response.data)
+
+class CleanupInjectionsCommandTests(TestCase):
+    def setUp(self):
+        self.machine = Machine.objects.create(id=7, name='ТПА-7')
+        self.now = timezone.now()
+
+    def create_injection(self, server_ts, code='ZDx', value=1.0):
+        injection = Injection.objects.create(machine=self.machine, server_ts=server_ts)
+        InjectionParam.objects.create(injection=injection, code=code, value=value, unit='s')
+        return injection
+
+    def test_deletes_old_injections_and_cascades_params(self):
+        old = self.create_injection(self.now - timedelta(days=184))
+        fresh = self.create_injection(self.now - timedelta(days=10), code='APVs', value=500)
+
+        out = StringIO()
+        call_command('cleanup_injections', stdout=out)
+
+        self.assertFalse(Injection.objects.filter(id=old.id).exists())
+        self.assertTrue(Injection.objects.filter(id=fresh.id).exists())
+        self.assertFalse(InjectionParam.objects.filter(injection_id=old.id).exists())
+        self.assertTrue(InjectionParam.objects.filter(injection_id=fresh.id).exists())
+        self.assertIn('Удалено объектов', out.getvalue())
+
+    def test_cutoff_boundary_not_deleted(self):
+        fixed_now = self.now
+        boundary = self.create_injection(fixed_now - timedelta(days=183))
+        older = self.create_injection(fixed_now - timedelta(days=183, seconds=1), code='APVs', value=500)
+        with patch('django.utils.timezone.now', return_value=fixed_now):
+            call_command('cleanup_injections')
+        self.assertTrue(Injection.objects.filter(id=boundary.id).exists())
+        self.assertFalse(Injection.objects.filter(id=older.id).exists())
+
+    def test_dry_run_does_not_delete(self):
+        old = self.create_injection(self.now - timedelta(days=200))
+        out = StringIO()
+        call_command('cleanup_injections', dry_run=True, stdout=out)
+
+        self.assertTrue(Injection.objects.filter(id=old.id).exists())
+        self.assertTrue(InjectionParam.objects.filter(injection_id=old.id).exists())
+        self.assertIn('dry-run', out.getvalue())
+
+    def test_other_tpa_models_not_touched(self):
+        self.create_injection(self.now - timedelta(days=200))
+        job = Job.objects.create(
+            uuid_1C='job-1', date=self.now - timedelta(days=400), number='1', name='Job',
+            status='Выполняется', count_plan=10, count_fact=1, time_plan_ms=1.0,
+            socket_plan=1, socket_fact=0, data_json='{}', machine=self.machine,
+        )
+        cycle = Cycle.objects.create(
+            date=self.now - timedelta(days=400), time_ms=1000, machine=self.machine,
+            job=job, count=1, counter=1,
+        )
+
+        call_command('cleanup_injections')
+
+        self.assertEqual(Injection.objects.count(), 0)
+        self.assertTrue(Job.objects.filter(id=job.id).exists())
+        self.assertTrue(Cycle.objects.filter(id=cycle.id).exists())
